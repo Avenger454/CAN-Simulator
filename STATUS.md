@@ -8,6 +8,10 @@ This documentation update establishes [agent instructions](AGENTS.md),
 cross-repository coordination, simulation isolation and mandatory status updates.
 No CAN definitions or firmware settings changed.
 
+Section 10 now requires separate sustained and burst tests with sender and
+receiver measurements for each run. No performance tests were run for this
+documentation change. Throughput and delivery remain unverified.
+
 ## Build and hardware baseline
 
 | Evidence | Finding |

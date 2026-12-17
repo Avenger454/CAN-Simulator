@@ -91,6 +91,15 @@ For authorized isolated bench tests, check the following as applicable.
 - Verify stop during pending TX, reboot behavior and fault handling.
 - Verify production records remain unchanged using isolated test fixtures.
 
+### Performance testing
+
+Test sustained traffic and controlled bursts separately. For each test, record
+configured and measured frame rates, bitrate, frame format, test duration,
+estimated bus utilization, transmission attempts, accepted submissions,
+completed transmissions and receiver frame counts.
+
+Never equate successful no-ack transmission with confirmed receiver delivery.
+
 ## 11. Console compatibility
 
 Preserve lowercase, case-sensitive commands and CR/LF termination. Keep
