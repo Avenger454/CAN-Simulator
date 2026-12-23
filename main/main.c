@@ -8,11 +8,15 @@
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
 #include "esp_timer.h"
+#include "esp_app_desc.h"
+#include "tune_can.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 typedef enum { STD, EXT, MIXED, RTR } format_t;
 static format_t format=STD;
+static unsigned profile; /* 0 bench, 1 ms3, 2 tunes-raw */
+static const char *profiles[]={"bench","ms3","tunes-raw"};
 static const char *names[]={"std","ext","mixed","rtr"};
 static unsigned bitrate=500,rate=10;
 static bool ready,running,finite,pending;
@@ -39,7 +43,7 @@ static esp_err_t setup(unsigned b){
  return e;
 }
 static void status(void){
- printf("V0.1.0 ready=%d running=%d pending=%d bitrate=%u rate=%u mode=%s finite=%d remaining=%lu seq=%lu attempts=%llu submitted=%llu tx_ok=%llu tx_failed=%llu rejected=%llu\n",ready,running,pending,bitrate,rate,names[format],finite,(unsigned long)remaining,(unsigned long)seq,(unsigned long long)attempts,(unsigned long long)submitted,(unsigned long long)success,(unsigned long long)failed,(unsigned long long)rejected);
+ printf("V%s profile=%s ready=%d running=%d pending=%d bitrate=%u rate=%u mode=%s finite=%d remaining=%lu seq=%lu attempts=%llu submitted=%llu tx_ok=%llu tx_failed=%llu rejected=%llu\n",esp_app_get_description()->version,profiles[profile],ready,running,pending,bitrate,rate,profile?"std-data":names[format],finite,(unsigned long)remaining,(unsigned long)seq,(unsigned long long)attempts,(unsigned long long)submitted,(unsigned long long)success,(unsigned long long)failed,(unsigned long long)rejected);
  twai_status_info_t s;
  if(ready&&twai_get_status_info(&s)==ESP_OK)printf("state=%d TEC=%lu REC=%lu bus_errors=%lu\n",(int)s.state,(unsigned long)s.tx_error_counter,(unsigned long)s.rx_error_counter,(unsigned long)s.bus_error_count);
 }
@@ -50,8 +54,8 @@ static bool number(const char *p,unsigned long *v){
 }
 static void command(const char *s){
  unsigned long n;
- if(!strcmp(s,"help")){puts("help | version | status | start | stop | bitrate 125/250/500/1000 | rate 1..1000 | mode std/ext/mixed/rtr | count 1..1000000 | reset");return;}
- if(!strcmp(s,"version")){puts("V0.1.0");return;}
+ if(!strcmp(s,"help")){puts("help | version | status | start | stop | bitrate 125/250/500/1000 | rate 1..1000 | mode std/ext/mixed/rtr | count 1..1000000 | profile bench/ms3/tunes-raw | reset");return;}
+ if(!strcmp(s,"version")){printf("V%s\n",esp_app_get_description()->version);return;}
  if(!strcmp(s,"status")){status();return;}
  if(!strcmp(s,"stop")){running=false;puts("OK stopped; pending frame may complete");return;}
  if(running||pending){puts("ERR stop and wait for pending TX first");return;}
@@ -68,6 +72,7 @@ static void command(const char *s){
   if(ready)bitrate=(unsigned)n;
   printf("bitrate setup: %s\n",esp_err_to_name(e));return;
  }
+ if(!strncmp(s,"profile ",8)){for(unsigned i=0;i<3;i++)if(!strcmp(s+8,profiles[i])){profile=i;seq=0;puts("OK profile; sequence reset; rate is TOTAL frames/s; no hardware started");return;}puts("ERR profile bench/ms3/tunes-raw");return;}
  if(!strncmp(s,"rate ",5)){if(!number(s+5,&n)||n<1||n>1000){puts("ERR rate range");return;}rate=(unsigned)n;puts("OK rate");return;}
  if(!strncmp(s,"mode ",5)){for(unsigned i=0;i<4;i++)if(!strcmp(s+5,names[i])){format=(format_t)i;puts("OK mode");return;}puts("ERR mode");return;}
  if(!strcmp(s,"reset")){attempts=submitted=success=failed=rejected=0;seq=0;remaining=0;finite=false;puts("OK application counters reset");return;}
@@ -99,6 +104,7 @@ static void service_can(void){
  m.rtr=format==RTR;m.ss=1;m.identifier=m.extd?0x18FF0321:0x321;m.data_length_code=8;
  for(unsigned i=0;i<4;i++)m.data[i]=(uint8_t)(seq>>(8*i));
  m.data[4]=0xA5;m.data[5]=0x5A;m.data[6]=0xC3;m.data[7]=0x3C;
+ if(profile){m.extd=0;m.rtr=0;m.identifier=tune_fixture(seq,profile==2,m.data);}
  attempts++;seq++;
  if(twai_transmit(&m,0)==ESP_OK){submitted++;pending=true;}else rejected++;
  due=now+1000000/rate;
@@ -109,7 +115,7 @@ void app_main(void){
  ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&usb));
  usb_serial_jtag_vfs_use_driver();
  esp_err_t e=setup(bitrate);ready=e==ESP_OK;
- printf("CAN-Simulator V0.1.0 TX=4 RX=5 no-ack stopped: %s\n",esp_err_to_name(e));
+ printf("CAN-Simulator V%s TX=4 RX=5 no-ack stopped: %s\n",esp_app_get_description()->version,esp_err_to_name(e));
  puts("Type help");
  while(1){console_poll();service_can();vTaskDelay(1);}
 }
