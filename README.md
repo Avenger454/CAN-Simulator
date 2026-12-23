@@ -1,4 +1,4 @@
-> Development branch `feature/v0.8`: firmware **0.8.0**. See the initial CAN support section and STATUS.md; older baseline notes below describe 0.1.0.
+> Development branch `feature/v0.8.1`: firmware **0.8.1**. Main remains 0.8.0. Older baseline notes below describe 0.1.0.
 
 # CAN-Simulator V0.1.0
 ESP32-S3 bench traffic generator for the Firebird gateway. ESP-IDF 5.5.6.
@@ -14,3 +14,14 @@ See [initial CAN contract and bench commands](docs/INITIAL_CAN_CONTRACT.md).
 Use `feature/v0.8` in Gateway and CAN-Simulator together. Host tests:
 `python tests/run_host_tests.py`. ESP-IDF build and hardware checks remain
 required; host tests do not establish on-wire reception.
+
+## V0.8.1 expanded observation / drive fixture
+
+See the [matching contract and isolated bench procedure](docs/TELEMETRY_081_CONTRACT.md).
+No actual tune modification, TCU semantic decoding, gauge protocol or
+real accounting was added. The optional groups are OFF in the currently
+reviewed MS3 tune. Host tests are not ESP-IDF or physical validation.
+
+`profile drive` and `scenario ignition/cold-start/idle/cruise/accel/shift/fault/dropout`
+select synthetic MS3 patterns while stopped. Rate is total slots/s;
+`status` shows scenario and suppressed slots. Original benchmark retained.

@@ -18,5 +18,25 @@ int main(void){
  test_alert=TWAI_ALERT_TX_SUCCESS;clock_us+=200000;service_can();assert(last_tx.identifier==0x18FF0321&&last_tx.extd&&last_tx.data[0]==1);
  command("stop");test_alert=TWAI_ALERT_TX_SUCCESS;service_can();assert(!running&&!pending);
  command("profile invalid");assert(profile==0);command("count 0");assert(!running);
+ command("scenario accel");assert(scenario==DRIVE_IDLE);
+ command("profile drive");command("scenario dropout");assert(profile==3&&scenario==DRIVE_DROPOUT);
+ command("reset");command("rate 180");command("count 40");
+ command("scenario fault");assert(scenario==DRIVE_DROPOUT);
+ unsigned guard=0,afr_count=0;uint32_t previous=0;
+ while(running||pending){
+  assert(++guard<100);clock_us+=200000;
+  service_can();
+  if(pending){assert(!last_tx.extd&&!last_tx.rtr&&last_tx.identifier!=1600);
+   if(last_tx.identifier==1567)afr_count++;
+   test_alert=TWAI_ALERT_TX_SUCCESS;
+  }
+  assert(seq>=previous);previous=seq;
+ }
+ assert(attempts==40&&submitted==40&&success==40&&seq==40&&suppressed>0&&afr_count>0);
+ command("scenario ignition");command("count 1");clock_us+=10000;service_can();
+ assert(last_tx.identifier==1536&&tune_u16(last_tx.data+6)==0);
+ command("scenario idle");assert(scenario==DRIVE_IGNITION);
+ test_alert=TWAI_ALERT_TX_SUCCESS;service_can();assert(!pending);
+ command("profile bench");assert(profile==0&&seq==0);
  puts("simulator command/scheduling tests passed (fake driver)");return 0;
 }

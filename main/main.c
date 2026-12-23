@@ -10,19 +10,24 @@
 #include "esp_timer.h"
 #include "esp_app_desc.h"
 #include "tune_can.h"
+#include "drive_profile.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 typedef enum { STD, EXT, MIXED, RTR } format_t;
 static format_t format=STD;
-static unsigned profile; /* 0 bench, 1 ms3, 2 tunes-raw */
-static const char *profiles[]={"bench","ms3","tunes-raw"};
+static unsigned profile; /* 0 bench, 1 ms3, 2 tunes-raw, 3 drive */
+static const char *profiles[]={"bench","ms3","tunes-raw","drive"};
 static const char *names[]={"std","ext","mixed","rtr"};
 static unsigned bitrate=500,rate=10;
 static bool ready,running,finite,pending;
 static uint32_t remaining,seq;
 static uint64_t attempts,submitted,success,failed,rejected;
-static int64_t due;
+static int64_t due,drive_start;
+static drive_scenario_t scenario=DRIVE_IDLE;
+static unsigned drive_slot;
+static uint64_t drive_cycle_ms,suppressed;
+static drive_sample_t drive_snapshot;
 static esp_err_t setup(unsigned b){
  twai_general_config_t g=TWAI_GENERAL_CONFIG_DEFAULT(4,5,TWAI_MODE_NO_ACK);
  g.tx_queue_len=0;g.rx_queue_len=16;
@@ -44,6 +49,7 @@ static esp_err_t setup(unsigned b){
 }
 static void status(void){
  printf("V%s profile=%s ready=%d running=%d pending=%d bitrate=%u rate=%u mode=%s finite=%d remaining=%lu seq=%lu attempts=%llu submitted=%llu tx_ok=%llu tx_failed=%llu rejected=%llu\n",esp_app_get_description()->version,profiles[profile],ready,running,pending,bitrate,rate,profile?"std-data":names[format],finite,(unsigned long)remaining,(unsigned long)seq,(unsigned long long)attempts,(unsigned long long)submitted,(unsigned long long)success,(unsigned long long)failed,(unsigned long long)rejected);
+ if(profile==3)printf("scenario=%s slot=%u suppressed=%llu (rate=total slot opportunities/s)\n",drive_names[scenario],drive_slot,(unsigned long long)suppressed);
  twai_status_info_t s;
  if(ready&&twai_get_status_info(&s)==ESP_OK)printf("state=%d TEC=%lu REC=%lu bus_errors=%lu\n",(int)s.state,(unsigned long)s.tx_error_counter,(unsigned long)s.rx_error_counter,(unsigned long)s.bus_error_count);
 }
@@ -54,7 +60,7 @@ static bool number(const char *p,unsigned long *v){
 }
 static void command(const char *s){
  unsigned long n;
- if(!strcmp(s,"help")){puts("help | version | status | start | stop | bitrate 125/250/500/1000 | rate 1..1000 | mode std/ext/mixed/rtr | count 1..1000000 | profile bench/ms3/tunes-raw | reset");return;}
+ if(!strcmp(s,"help")){puts("help | version | status | start | stop | bitrate 125/250/500/1000 | rate 1..1000 | mode std/ext/mixed/rtr | count 1..1000000 | profile bench/ms3/tunes-raw/drive | scenario ignition/cold-start/idle/cruise/accel/shift/fault/dropout | reset");return;}
  if(!strcmp(s,"version")){printf("V%s\n",esp_app_get_description()->version);return;}
  if(!strcmp(s,"status")){status();return;}
  if(!strcmp(s,"stop")){running=false;puts("OK stopped; pending frame may complete");return;}
@@ -63,7 +69,7 @@ static void command(const char *s){
   if(!ready){puts("ERR CAN unavailable");return;}
   finite=strcmp(s,"start")!=0;
   if(finite&&(!number(s+6,&n)||n<1||n>1000000)){puts("ERR count range");return;}
-  remaining=finite?(uint32_t)n:0;due=esp_timer_get_time();running=true;puts("OK started");return;
+  remaining=finite?(uint32_t)n:0;due=esp_timer_get_time();drive_start=due;drive_slot=0;drive_cycle_ms=0;running=true;puts("OK started");return;
  }
  if(!strncmp(s,"bitrate ",8)){
   if(!number(s+8,&n)||(n!=125&&n!=250&&n!=500&&n!=1000)){puts("ERR bitrate");return;}
@@ -72,10 +78,17 @@ static void command(const char *s){
   if(ready)bitrate=(unsigned)n;
   printf("bitrate setup: %s\n",esp_err_to_name(e));return;
  }
- if(!strncmp(s,"profile ",8)){for(unsigned i=0;i<3;i++)if(!strcmp(s+8,profiles[i])){profile=i;seq=0;puts("OK profile; sequence reset; rate is TOTAL frames/s; no hardware started");return;}puts("ERR profile bench/ms3/tunes-raw");return;}
+ if(!strncmp(s,"profile ",8)){for(unsigned i=0;i<sizeof(profiles)/sizeof(profiles[0]);i++)if(!strcmp(s+8,profiles[i])){profile=i;seq=0;puts("OK profile; sequence reset; rate is TOTAL slots/s; no hardware started");return;}puts("ERR profile bench/ms3/tunes-raw/drive");return;}
+ if(!strncmp(s,"scenario ",9)){
+  if(profile!=3){puts("ERR choose profile drive first");return;}
+  for(unsigned i=0;i<DRIVE_SCENARIO_COUNT;i++)if(!strcmp(s+9,drive_names[i])){
+   scenario=(drive_scenario_t)i;puts("OK scenario; starts at t=0 on next run");return;
+  }
+  puts("ERR unknown scenario; type help");return;
+ }
  if(!strncmp(s,"rate ",5)){if(!number(s+5,&n)||n<1||n>1000){puts("ERR rate range");return;}rate=(unsigned)n;puts("OK rate");return;}
  if(!strncmp(s,"mode ",5)){for(unsigned i=0;i<4;i++)if(!strcmp(s+5,names[i])){format=(format_t)i;puts("OK mode");return;}puts("ERR mode");return;}
- if(!strcmp(s,"reset")){attempts=submitted=success=failed=rejected=0;seq=0;remaining=0;finite=false;puts("OK application counters reset");return;}
+ if(!strcmp(s,"reset")){attempts=submitted=success=failed=rejected=suppressed=0;seq=0;remaining=0;finite=false;puts("OK application counters reset");return;}
  puts("ERR unknown command");
 }
 static void console_poll(void){
@@ -104,7 +117,15 @@ static void service_can(void){
  m.rtr=format==RTR;m.ss=1;m.identifier=m.extd?0x18FF0321:0x321;m.data_length_code=8;
  for(unsigned i=0;i<4;i++)m.data[i]=(uint8_t)(seq>>(8*i));
  m.data[4]=0xA5;m.data[5]=0x5A;m.data[6]=0xC3;m.data[7]=0x3C;
- if(profile){m.extd=0;m.rtr=0;m.identifier=tune_fixture(seq,profile==2,m.data);}
+ if(profile==3){
+  m.extd=0;m.rtr=0;
+  if(drive_slot==0){drive_cycle_ms=(uint64_t)(now-drive_start)/1000u;drive_snapshot=drive_sample(scenario,drive_cycle_ms);}
+  uint32_t id=0;
+  bool emit=drive_frame(scenario,drive_slot,drive_cycle_ms,&drive_snapshot,&id,m.data);
+  drive_slot=(drive_slot+1u)%TUNE_DRIVE_SLOTS;
+  if(!emit){suppressed++;due=now+1000000/rate;return;}
+  m.identifier=id;
+ }else if(profile){m.extd=0;m.rtr=0;m.identifier=tune_fixture(seq,profile==2,m.data);}
  attempts++;seq++;
  if(twai_transmit(&m,0)==ESP_OK){submitted++;pending=true;}else rejected++;
  due=now+1000000/rate;
