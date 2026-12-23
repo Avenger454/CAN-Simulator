@@ -38,5 +38,13 @@ int main(void){
  command("scenario idle");assert(scenario==DRIVE_IGNITION);
  test_alert=TWAI_ALERT_TX_SUCCESS;service_can();assert(!pending);
  command("profile bench");assert(profile==0&&seq==0);
+ command("profile dash");command("scenario cruise");command("bitrate 250");command("count 1");assert(!running);
+ command("bitrate 500");command("rate 30");command("reset");command("count 6");
+ for(unsigned i=0;i<6;i++){
+  clock_us+=100000;service_can();assert(last_tx.identifier==(i<4?0x500u:i==4?0x501u:0x502u));
+  assert(last_tx.data[0]==1&&last_tx.data[6]==(i<4?i:0)&&!last_tx.extd&&!last_tx.rtr);
+  test_alert=TWAI_ALERT_TX_SUCCESS;
+ }
+ service_can();assert(!running&&!pending&&success==6);
  puts("simulator command/scheduling tests passed (fake driver)");return 0;
 }

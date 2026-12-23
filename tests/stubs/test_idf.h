@@ -43,4 +43,4 @@ static inline int usb_serial_jtag_driver_install(const usb_serial_jtag_driver_co
 static inline void usb_serial_jtag_vfs_use_driver(void){}
 static inline void vTaskDelay(int n){(void)n;}
 typedef struct {const char *version;} esp_app_desc_t;
-static inline const esp_app_desc_t *esp_app_get_description(void){static const esp_app_desc_t d={"0.8.1"};return &d;}
+static inline const esp_app_desc_t *esp_app_get_description(void){static const esp_app_desc_t d={"0.8.2"};return &d;}

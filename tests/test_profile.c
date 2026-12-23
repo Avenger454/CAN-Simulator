@@ -1,5 +1,6 @@
 #include "tune_can.h"
 #include "drive_profile.h"
+#include "dash_profile.h"
 #include <assert.h>
 #include <stdio.h>
 int main(void){uint8_t d[8];unsigned count[4]={0};
@@ -32,4 +33,14 @@ int main(void){uint8_t d[8];unsigned count[4]={0};
  assert(drive_sample(DRIVE_COLD_START,0).clt==400&&drive_sample(DRIVE_COLD_START,60000).clt==1850);
  assert(drive_sample(DRIVE_SHIFT,2600).rpm<drive_sample(DRIVE_SHIFT,2599).rpm);
  assert(drive_sample(DRIVE_IDLE,65536000).seconds==0);
+ uint32_t id;dash_values_t v;
+ assert(dashboard_fixture(DRIVE_CRUISE,0,0,0,&id,d)&&id==0x500&&dash_decode(id,false,false,8,d,&v));
+ assert(v.speed==651&&v.pressure==-454&&v.flags==0x83);
+ assert(dashboard_fixture(DRIVE_CRUISE,4,0,0,&id,d)&&id==0x501&&dash_decode(id,false,false,8,d,&v)&&v.distance==1234);
+ assert(dashboard_fixture(DRIVE_CRUISE,5,0,0,&id,d)&&id==0x502&&dash_decode(id,false,false,8,d,&v)&&v.distance==45320);
+ assert(dashboard_fixture(DRIVE_DROPOUT,0,3000,1,&id,d)&&dash_decode(id,false,false,8,d,&v)&&v.flags==0x82&&v.speed==0);
+ assert(!dashboard_fixture(DRIVE_DROPOUT,0,6000,2,&id,d));
+ assert(dashboard_fixture(DRIVE_DROPOUT,0,9000,2,&id,d)&&dash_decode(id,false,false,8,d,&v)&&v.flags==0x83);
+ for(unsigned n=0;n<DRIVE_SCENARIO_COUNT;n++)for(unsigned slot=0;slot<DASH_PROFILE_SLOTS;slot++)
+  assert(dashboard_fixture((drive_scenario_t)n,slot,0,0,&id,d)&&id>=0x500&&id<=0x502);
  puts("profile tests passed");return 0;}
