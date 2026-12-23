@@ -130,7 +130,9 @@ coordination, simulation isolation and the mandatory STATUS.md update.
 ## Initial 0.8 CAN work and VS Code handoff
 
 Read `docs/INITIAL_CAN_CONTRACT.md` before changing decoder or simulator data.
-Both repositories use `feature/v0.8` and contract `tunes-20261218-a`.
+Both repositories now have V0.8.0 on `main` (merged 2026-12-23) and
+use contract `tunes-20261218-a`. Preserve local work; create or select a
+separate development branch for subsequent firmware changes.
 Keep `main/tune_can.h` byte-identical between them. Run the host tests in both
 repositories for contract changes. Preserve original benchmark mode, isolation,
 listen-only Gateway behavior and simulation-only storage. ID1600 is raw and
