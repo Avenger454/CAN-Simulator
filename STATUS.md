@@ -1,5 +1,15 @@
 # CAN-Simulator development status
 
+## 2026-12-23 · V0.8.0 merged to main
+
+The owner reported validation and confirmed V0.8.0 running on both the Gateway and CAN-Simulator, then authorized merging. [PR #1](https://github.com/Avenger454/CAN-Simulator/pull/1) merged the existing feature/v0.8 firmware revision `0e6489c0510c573a1e0f2c915536436e004b56b9` into main at `24647e841bbef061d6e0e98a1aa7b9a385eea910`. The peer's [PR #6](https://github.com/Avenger454/Gateway/pull/6) merged at `1c665224db999d34ff8dead89b04a6144d8917fc`. Both main branches now declare PROJECT_VER 0.8.0. The shared contract `tunes-20261218-a` and byte-identical `main/tune_can.h` were verified on both main branches after merging.
+
+The bench, MS3 and tunes-raw profiles are now on main. Stopped startup, isolated bench use, no-ack single-shot behavior and the original sequence benchmark are retained.
+
+Verification: prior host-test evidence is retained below. No fresh build, flash, physical traffic, serial capture, or new FRAM test was performed during the merge. No new test logs or running-image hashes accompanied the owner's confirmation; this is a user-confirmed bench baseline, not independent vehicle qualification. No GPIO, firmware settings, CAN definitions, tune files or persistent-storage layouts were changed during the merge or this documentation update.
+
+Next: synchronize local main branches in VS Code after preserving any local work. Continue verified MS3 and TCU message decoding; ID1600 is still raw and uncalibrated, legacy AFR is diagnostic only, and display/control integration and real vehicle accounting remain pending. Preserve simulator isolation and regression checks. Historical status entries below describe their recorded revisions, not the current main version.
+
 ## 2026-12-18 · Initial 0.8 tune CAN implementation
 
 Branch `feature/v0.8`, starting revision `d26943b`. Peer repositories are
