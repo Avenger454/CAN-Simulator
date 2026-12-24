@@ -1,6 +1,8 @@
-> Development branch `feature/v0.8.2`: firmware **0.8.2**. Main remains 0.8.0. Older baseline notes below describe 0.1.0.
+# CAN-Simulator
 
-# CAN-Simulator V0.1.0
+The main bench baseline is **0.8.2**. The next development phase is 0.9.0.
+
+## Original benchmark mode (0.1.0)
 ESP32-S3 bench traffic generator for the Firebird gateway. ESP-IDF 5.5.6.
 Wire SN65HVD230 VCC to 3.3V, GND to GND, D/TXD to GPIO4, R/RXD to GPIO5. Ensure RS is low for normal operation. Connect CANH/CANL and appropriate CAN reference ground. Terminate both ends with 120 ohms (60 ohms total unpowered).
 Dedicated bench bus only, never connect this generator to a vehicle network. TWAI no-ack mode; single-shot frames prevent automatic retries. Startup stopped.
